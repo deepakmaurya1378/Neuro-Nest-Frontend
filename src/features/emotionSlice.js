@@ -1,17 +1,15 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import axiosInstance from "../utils/axiosInstance";
+import axiosInstance, { getErrorMessage } from '../utils/axiosInstance';
+import { logout } from './authSlice';
 
 export const fetchEmotions = createAsyncThunk(
   'journal/fetchEmotions',
   async (_, { rejectWithValue }) => {
     try {
-      const { data } = await axiosInstance.get('/api/journals', {
-        withCredentials: true,
-      });
-      return data.entries;
+      const { data } = await axiosInstance.get('/api/journals');
+      return data.entries || [];
     } catch (error) {
-      console.error('Error in fetchEmotions:', error.message);
-      return rejectWithValue(error.response?.data || 'Network error');
+      return rejectWithValue({ status: error.response?.status, message: getErrorMessage(error) });
     }
   }
 );
@@ -22,13 +20,11 @@ export const addNewEmotion = createAsyncThunk(
     try {
       const { data } = await axiosInstance.post(
         '/api/journals/entries',
-        emotionData,
-        { withCredentials: true }
+        emotionData
       );
       return data;
     } catch (error) {
-      console.error('Error in addNewEmotion:', error.message);
-      return rejectWithValue(error.response?.data || 'Network error');
+      return rejectWithValue({ status: error.response?.status, message: getErrorMessage(error) });
     }
   }
 );
@@ -37,18 +33,14 @@ export const deleteExistingEmotion = createAsyncThunk(
   'journal/deleteEmotion',
   async (id, { rejectWithValue }) => {
     try {
-      await axiosInstance.delete(`/api/journals/${id}`, {
-        withCredentials: true,
-      });
+      await axiosInstance.delete(`/api/journals/${id}`);
       return id;
     } catch (error) {
-      console.error('Error in deleteExistingEmotion:', error.message);
-      return rejectWithValue(error.response?.data || 'Network error');
+      return rejectWithValue({ status: error.response?.status, message: getErrorMessage(error) });
     }
   }
 );
 
-// Slice
 const emotionSlice = createSlice({
   name: 'journal',
   initialState: {
@@ -64,6 +56,7 @@ const emotionSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // Fetch Emotions
+      .addCase(logout, () => ({ emotions: [], loading: false, error: null }))
       .addCase(fetchEmotions.pending, (state) => {
         state.loading = true;
         state.error = null;

@@ -1,86 +1,80 @@
 import { useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { handleLogin } from '../features/authSlice';
-import { Navigate, useNavigate } from 'react-router-dom';
+import AuthLayout from '../components/AuthLayout';
+import PasswordInput from '../components/PasswordInput';
+import { Alert, Spinner } from '../components/ui';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [redirectToDashboard, setRedirectToDashboard] = useState(false); 
+  const [error, setError] = useState('');
+  const { isAuthenticated, loading } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
-  const navigate = useNavigate();
+  const location = useLocation();
 
   const handle = async (e) => {
     e.preventDefault();
+    setError('');
     try {
-      const response = await dispatch(handleLogin({ email, password }));
-      if (response.payload === "Invalid credentials") {
-        alert("Invalid credentials");
-      } else {
-        setRedirectToDashboard(true);
-      }
-    } catch (error) {
-      console.error('Error logging in:', error);
-      alert(error.response?.data?.message || 'Error logging in, please try again.');
+      await dispatch(handleLogin({ email, password })).unwrap();
+    } catch (message) {
+      setError(typeof message === 'string' ? message : "We couldn't log you in. Please try again.");
     }
   };
 
-  if (redirectToDashboard) {
-    return <Navigate to="/dashboard" />;
+  if (isAuthenticated) {
+    return <Navigate to={location.state?.from || '/dashboard'} replace />;
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="bg-white p-8 rounded-lg shadow-lg w-full max-w-sm">
-        <h1 className="text-3xl font-semibold text-center text-blue-600 mb-6">Login</h1>
-
-        <form onSubmit={handle} className="space-y-4">
-          <div>
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
-
-          <div>
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
-
-
-          <div>
-            <button
-              type="submit"
-              className="w-full py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none"
-            >
-              Login
-            </button>
-          </div>
-        </form>
-
-        <div className="text-center mt-4">
-          <p className="text-sm text-gray-600">
-            {"Don't "}have an account?{' '}
-            <button
-              onClick={() => navigate("/register")} 
-              className="text-blue-500 hover:underline"
-            >
-              Register
-            </button>
-          </p>
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Log in to your journal, sessions and messages."
+      footer={
+        <>
+          New to Neuro Nest?{' '}
+          <Link to="/register" className="link">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handle} className="space-y-5">
+        <div>
+          <label htmlFor="login-email" className="label">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="input"
+            required
+          />
         </div>
-      </div>
-    </div>
+
+        <div>
+          <label htmlFor="login-password" className="label">Password</label>
+          <PasswordInput
+            id="login-password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+
+        {error && <Alert>{error}</Alert>}
+
+        <button type="submit" disabled={loading} className="btn-primary btn-lg w-full">
+          {loading && <Spinner className="h-4 w-4" />}
+          {loading ? 'Logging in…' : 'Log in'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 

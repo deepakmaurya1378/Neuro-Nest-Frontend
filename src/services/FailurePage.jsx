@@ -1,12 +1,21 @@
-// FailurePage.js
-import { Link } from "react-router-dom";
+import { Link } from 'react-router-dom';
+import { FiX } from 'react-icons/fi';
+
 const FailurePage = () => {
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <div className="bg-white p-8 rounded-lg shadow-lg text-center">
-        <h1 className="text-2xl font-semibold text-red-600">Payment Failed or Canceled</h1>
-        <p className="mt-4 text-lg mb-4">There was an issue with your payment. Please try again.</p>
-        <Link className="mt-6 py-2 px-4 bg-blue-600 text-white rounded-md " to="/sessions">Retry</Link>
+    <div className="page-narrow flex justify-center pt-6">
+      <div className="card w-full max-w-md p-8 text-center">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+          <FiX className="h-7 w-7" />
+        </span>
+        <h1 className="mt-4 font-display text-3xl font-normal tracking-normal">Payment didn&apos;t go through</h1>
+        <p className="mt-2 text-stone-600">
+          You haven&apos;t been charged and no session was booked. You can try again whenever you&apos;re ready.
+        </p>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <Link className="btn-primary" to="/sessions">Try again</Link>
+          <Link className="btn-secondary" to="/dashboard">Back to home</Link>
+        </div>
       </div>
     </div>
   );

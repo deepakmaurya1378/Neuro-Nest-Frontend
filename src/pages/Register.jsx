@@ -1,209 +1,179 @@
 import { useState } from 'react';
-import { useDispatch } from "react-redux";
-import { register } from "../features/authSlice";
-import { useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { FiCheckCircle, FiHeart, FiUserCheck } from 'react-icons/fi';
+import { register } from '../features/authSlice';
+import AuthLayout from '../components/AuthLayout';
+import PasswordInput from '../components/PasswordInput';
+import { Alert, Spinner } from '../components/ui';
+
+const ROLES = [
+  { value: 'Client', label: 'I want support', description: 'Journal, book sessions and chat', icon: FiHeart },
+  { value: 'Therapist', label: "I'm a therapist", description: 'Support clients on Neuro Nest', icon: FiUserCheck },
+];
 
 const Register = () => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    phone: '',
+    qualification: '',
+    specialization: '',
+    licenseNumber: '',
+  });
   const [role, setRole] = useState('Client');
-  const [showTherapistForm, setShowTherapistForm] = useState(false); // To show second form for therapist
-  const [phone, setPhone] = useState('');
-  const [qualification, setQualification] = useState('');
-  const [specialization, setSpecialization] = useState('');
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [licenseDocument, setLicenseDocument] = useState(null);  // For uploading license document
+  const [licenseDocument, setLicenseDocument] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [registrationStatus, setRegistrationStatus] = useState(null); // To track registration status
-  const [pendingVerification, setPendingVerification] = useState(false); // To handle pending verification message
+  const [error, setError] = useState('');
+  const [pendingVerification, setPendingVerification] = useState(false);
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const isTherapist = role === 'Therapist';
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    setError('');
     setIsLoading(true);
-
     try {
-      const formData = {
-        name,
-        email,
-        password,
-        role,
-        phone,
-        qualification,
-        specialization,
-        licenseNumber,
-        licenseDocument,
-      };
-
-
-      await dispatch(register(formData));
-      setRegistrationStatus('success'); 
-      setPendingVerification(true);
-      if (role === "Client") {
-        alert("Registration was successful!")
+      await dispatch(register({ ...form, role, licenseDocument })).unwrap();
+      if (isTherapist) {
+        setPendingVerification(true);
+      } else {
+        toast.success('Account created. Please log in.');
+        navigate('/');
       }
-      else {
-        alert('Registration was successful! Your verification will take up to 24 hours.');
-      }
-    } catch (error) {
-      console.error("Registration failed:", error);
-      alert('Error during registration: ' + error.message);
+    } catch (message) {
+      setError(typeof message === 'string' ? message : "We couldn't create your account. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleRoleChange = (e) => {
-    const selectedRole = e.target.value;
-    setRole(selectedRole);
-    setShowTherapistForm(selectedRole === 'Therapist');
-  };
+  if (pendingVerification) {
+    return (
+      <AuthLayout title="Thanks for registering" subtitle="Your therapist account has been submitted.">
+        <div className="text-center">
+          <FiCheckCircle className="mx-auto h-10 w-10 text-brand-600" aria-hidden="true" />
+          <p className="mt-4 text-sm text-stone-600">
+            Verification can take up to 24 hours. We&apos;ll contact you by phone and email about next steps.
+          </p>
+          <Link to="/" className="btn-primary mt-6 w-full">
+            Back to login
+          </Link>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-      <div className="bg-white p-8 rounded-lg shadow-lg w-full max-w-lg">
-        <h1 className="text-3xl font-semibold text-center text-blue-600 mb-6">Register</h1>
-        
-        <form onSubmit={handleRegister} className="space-y-4">
-          <div>
-            <input
-              type="text"
-              placeholder="Name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-              required
-            />
+    <AuthLayout
+      title="Create your account"
+      subtitle="It only takes a minute."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link to="/" className="link">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleRegister} className="space-y-5">
+        <fieldset>
+          <legend className="label">How will you use Neuro Nest?</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {ROLES.map(({ value, label, description, icon: Icon }) => {
+              const active = role === value;
+              return (
+                <label
+                  key={value}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl p-3.5 ring-1 transition ${
+                    active ? 'bg-brand-50 ring-2 ring-brand-500' : 'bg-white ring-stone-200 hover:ring-stone-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="role"
+                    value={value}
+                    checked={active}
+                    onChange={() => setRole(value)}
+                    className="sr-only"
+                  />
+                  <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-brand-600 text-white' : 'bg-stone-100 text-stone-500'}`}>
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-stone-900">{label}</span>
+                    <span className="block text-[13px] text-stone-600">{description}</span>
+                  </span>
+                </label>
+              );
+            })}
           </div>
+        </fieldset>
 
-          <div>
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
-
-          <div>
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
-
-          <div>
-            <select
-              value={role}
-              onChange={handleRoleChange}
-              className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-            >
-              <option value="Client">Client</option>
-              <option value="Therapist">Therapist</option>
-            </select>
-          </div>
-
-          {showTherapistForm && (
-            <div className="space-y-4 mt-4">
-              <div>
-                <input
-                  type="tel"
-                  placeholder="Phone Number"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <input
-                  type="text"
-                  placeholder="Qualification"
-                  value={qualification}
-                  onChange={(e) => setQualification(e.target.value)}
-                  className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <input
-                  type="text"
-                  placeholder="Specialization (e.g., CBT, Psychoanalysis)"
-                  value={specialization}
-                  onChange={(e) => setSpecialization(e.target.value)}
-                  className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <input
-                  type="text"
-                  placeholder="License Number"
-                  value={licenseNumber}
-                  onChange={(e) => setLicenseNumber(e.target.value)}
-                  className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.png"
-                  onChange={(e) => setLicenseDocument(e.target.files[0])}
-                  className="w-full p-3 border-2 border-gray-300 rounded-md focus:outline-none focus:border-blue-500"
-                  required
-                />
-                <p className="text-sm text-gray-600 mt-2">Upload your  license document (PDF, JPG, or PNG).</p>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <button
-              type="submit"
-              className="w-full py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none"
-              disabled={isLoading}
-            >
-              {isLoading ? "Registering..." : "Register"}
-            </button>
-          </div>
-        </form>
-
-        {pendingVerification && role === "Therapist" && (
-            <div className="mt-4 p-4 bg-yellow-100 border-l-4 border-yellow-500 text-gray-700">
-              <p>
-                Your registration has been successfully submitted! Please note that your verification process will take up to 12 hours. You will be contacted via phone and email for further steps.
-              </p>
-            </div>
-          )}
-
-
-        <div className="text-center mt-4">
-          <p className="text-sm text-gray-600">
-            Already have an account?{' '}
-           <button
-              onClick={() => navigate("/")} 
-              className="text-blue-500 hover:underline"
-            >
-              Login
-            </button>
-          </p>
+        <div>
+          <label htmlFor="reg-name" className="label">Full name</label>
+          <input id="reg-name" type="text" autoComplete="name" className="input" value={form.name} onChange={set('name')} required />
         </div>
-      </div>
-    </div>
+        <div>
+          <label htmlFor="reg-email" className="label">Email</label>
+          <input id="reg-email" type="email" autoComplete="email" placeholder="you@example.com" className="input" value={form.email} onChange={set('email')} required />
+        </div>
+        <div>
+          <label htmlFor="reg-password" className="label">Password</label>
+          <PasswordInput id="reg-password" autoComplete="new-password" minLength={8} value={form.password} onChange={set('password')} required />
+          <p className="hint">At least 8 characters.</p>
+        </div>
+
+        {isTherapist && (
+          <div className="animate-fade-in space-y-5 well p-4">
+            <p className="font-semibold text-stone-900">Professional details</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="reg-phone" className="label">Phone</label>
+                <input id="reg-phone" type="tel" autoComplete="tel" className="input" value={form.phone} onChange={set('phone')} required />
+              </div>
+              <div>
+                <label htmlFor="reg-license" className="label">License number</label>
+                <input id="reg-license" type="text" className="input" value={form.licenseNumber} onChange={set('licenseNumber')} required />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="reg-qualification" className="label">Qualification</label>
+              <input id="reg-qualification" type="text" className="input" value={form.qualification} onChange={set('qualification')} required />
+            </div>
+            <div>
+              <label htmlFor="reg-specialization" className="label">Specialization</label>
+              <input id="reg-specialization" type="text" placeholder="e.g. CBT, Psychoanalysis" className="input" value={form.specialization} onChange={set('specialization')} required />
+            </div>
+            <div>
+              <label htmlFor="reg-document" className="label">License document</label>
+              <input
+                id="reg-document"
+                type="file"
+                accept=".pdf,.jpg,.png"
+                onChange={(e) => setLicenseDocument(e.target.files[0])}
+                className="block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-stone-700 file:ring-1 file:ring-stone-200 hover:file:bg-stone-50"
+                required
+              />
+              <p className="hint">PDF, JPG or PNG.</p>
+            </div>
+          </div>
+        )}
+
+        {error && <Alert>{error}</Alert>}
+
+        <button type="submit" className="btn-primary btn-lg w-full" disabled={isLoading}>
+          {isLoading && <Spinner className="h-4 w-4" />}
+          {isLoading ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 

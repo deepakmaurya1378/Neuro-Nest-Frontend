@@ -1,159 +1,224 @@
-import { useSelector, useDispatch } from 'react-redux';
-import { deleteExistingEmotion, fetchEmotions} from '../features/emotionSlice';
+/* eslint-disable react/prop-types */
+import { useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import moment from 'moment';
-import { useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
+import { FiBookOpen, FiSearch, FiShare2, FiTrash2 } from 'react-icons/fi';
+import { deleteExistingEmotion, fetchEmotions } from '../features/emotionSlice';
 import { fetchClientSessions } from '../features/sessionSlice';
-import axiosInstance from '../utils/axiosInstance';
+import axiosInstance, { getErrorMessage } from '../utils/axiosInstance';
+import { emotionMeta } from '../utils/emotions';
+import { formatDate, formatDateTime, formatTime, plural } from '../utils/format';
+import { summarise } from '../utils/insights';
+import { useConfirm } from './ConfirmDialog';
+import { EmotionBadge, EmptyState, Intensity, LoadError, LoadingBlock, Modal, Spinner } from './ui';
+
+function Summary({ emotions }) {
+  const { count, emotion, trigger } = summarise(emotions, 30);
+  if (!count) return null;
+  return (
+    <p className="text-stone-600">
+      In the last 30 days you wrote <strong className="text-stone-900">{plural(count, 'entry', 'entries')}</strong>.
+      {emotion?.count > 1 && <> Most common feeling: <strong className="text-stone-900">{emotion.label.toLowerCase()}</strong>.</>}
+      {trigger?.count > 1 && <> Most common trigger: <strong className="text-stone-900">{trigger.label}</strong>.</>}
+    </p>
+  );
+}
+
+function EntryCard({ entry, onShare, onDelete }) {
+  return (
+    <li className="card p-4 transition-shadow hover:shadow-lift sm:p-5">
+      <div className="flex items-start gap-4">
+        <EmotionBadge meta={emotionMeta(entry.emotion)} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <Link to={`/emotion/${entry._id}`} className="truncate text-lg font-semibold text-stone-900 hover:text-brand-700 hover:underline">
+              {entry.emotion}
+            </Link>
+            <span className="shrink-0 text-[13px] text-stone-500">{formatTime(entry.timestamp)}</span>
+          </div>
+          <div className="mt-2 max-w-xs"><Intensity value={entry.intensity} /></div>
+          {entry.notes && <p className="mt-3 line-clamp-2 text-[15px] leading-relaxed text-stone-700">{entry.notes}</p>}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {entry.triggers?.map((t) => (
+                <span key={t} className="badge bg-stone-100 text-stone-700">{t}</span>
+              ))}
+            </div>
+            <div className="-mr-2 ml-auto flex">
+              <button type="button" className="btn-ghost btn-sm" onClick={() => onShare(entry)}>
+                <FiShare2 className="h-3.5 w-3.5" aria-hidden="true" /> Share
+              </button>
+              <button type="button" className="btn-danger-ghost btn-sm" onClick={() => onDelete(entry)}>
+                <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 const EmotionList = () => {
-  const emotions = useSelector((state) => state.journal.emotions);
+  const { emotions, loading, error } = useSelector((state) => state.journal);
   const sessions = useSelector((state) => state.sessions.sessions);
   const dispatch = useDispatch();
+  const confirm = useConfirm();
 
-  const [dropdownState, setDropdownState] = useState({});
-  const [selectedSession, setSelectedSession] = useState({}); // State for selected session per emotion
+  const [query, setQuery] = useState('');
+  const [sharing, setSharing] = useState(null); // entry being shared
+  const [sessionId, setSessionId] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  // Fetch sessions when the component mounts
   useEffect(() => {
     dispatch(fetchClientSessions());
     dispatch(fetchEmotions());
-    
   }, [dispatch]);
-  
 
-  // Delete emotion handler
-  const handleDeleteEmotion = async (id) => {
-    try {
-      dispatch(deleteExistingEmotion(id));
-      alert('Emotion deleted successfully!');
-    } catch (error) {
-      console.error('Failed to delete emotion:', error);
-      alert('Error deleting emotion!');
-    } 
-  };
-
-  
-
-  // Share emotion handler
-  const handleShareEmotion = async (emotionId, emotion) => {
-    const selected = selectedSession[emotionId];
-    if (!selected) {
-      alert('Please select a session to share the emotion');
-      return;
+  // Matching entries, newest first, grouped by day.
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const sorted = emotions
+      .filter((e) => !q || [e.emotion, e.notes, ...(e.triggers || [])].some((text) => text?.toLowerCase().includes(q)))
+      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    const map = new Map();
+    for (const e of sorted) {
+      const key = formatDate(e.timestamp);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(e);
     }
+    return [...map.entries()];
+  }, [emotions, query]);
 
+  const handleDelete = async (entry) => {
+    const ok = await confirm({
+      title: 'Delete this entry?',
+      message: `“${entry.emotion}” from ${formatDateTime(entry.timestamp)} will be permanently deleted from your journal.`,
+      confirmLabel: 'Delete entry',
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.patch(
-        '/api/sessions/update',
-        { emotion, sessionId: selected },
-        { withCredentials: true }
-      );
-      alert('Emotion shared with therapist!');
-    } catch (error) {
-      console.error('Failed to share emotion:', error);
-      alert('Error sharing emotion!');
+      await dispatch(deleteExistingEmotion(entry._id)).unwrap();
+      toast.success('Entry deleted');
+    } catch (err) {
+      toast.error(err?.message || "We couldn't delete that entry. Please try again.");
     }
   };
 
-  // Dropdown toggle handler
-  const toggleDropdown = (emotionId) => {
-    setDropdownState((prevState) => ({
-      ...prevState,
-      [emotionId]: !prevState[emotionId],
-    }));
+  const handleShare = async () => {
+    if (!sessionId) return;
+    setBusy(true);
+    try {
+      await axiosInstance.patch('/api/sessions/update', { emotion: { _id: sharing._id }, sessionId });
+      toast.success('Entry shared with your therapist');
+      setSharing(null);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "We couldn't share that entry. Please try again."));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  // Select session for an emotion
-  const handleSessionSelect = (emotionId, sessionId) => {
-    setSelectedSession((prevState) => ({
-      ...prevState,
-      [emotionId]: sessionId,
-    }));
-    toggleDropdown(emotionId); // Close dropdown after selecting
+  const openShare = (entry) => {
+    setSharing(entry);
+    setSessionId('');
   };
+
+  if (emotions.length === 0) {
+    if (loading) return <div className="card"><LoadingBlock label="Loading your journal…" /></div>;
+    if (error) return <LoadError onRetry={() => dispatch(fetchEmotions())}>We couldn&apos;t load your journal.</LoadError>;
+    return (
+      <div className="card">
+        <EmptyState icon={FiBookOpen} title="No entries yet">
+          Start with how you feel right now. Only you can see your journal.
+        </EmptyState>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-6 shadow-md bg-gray-50 min-h-screen">
-      <h1 className='font-bold text-center text-2xl text-blue-600'>Emotion Journal</h1>
-      {emotions.length === 0 ? (
-        <h1 className="text-gray-500 text-center mx-2 my-2">No entries yet. Start by adding your first emotion!</h1>
+    <>
+      <div className="mb-6 space-y-4">
+        <Summary emotions={emotions} />
+        <div className="relative">
+          <FiSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
+          <label htmlFor="journal-search" className="sr-only">Search your journal</label>
+          <input
+            id="journal-search"
+            type="search"
+            className="input pl-10"
+            placeholder="Search feelings, notes or triggers"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {groups.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={FiSearch}
+            title="No matching entries"
+            action={<button type="button" className="btn-secondary" onClick={() => setQuery('')}>Clear search</button>}
+          >
+            Try a different word.
+          </EmptyState>
+        </div>
       ) : (
-          
-          <div className="overflow-y-auto  p-4" style={{ maxHeight: '500px' }}>
-          <ul className="space-y-6">
-            {emotions.map((entry) => (
-              <li key={entry._id} className="bg-white p-5 rounded-lg shadow-md hover:shadow-lg relative">
-                <p className="text-xs text-gray-400">{moment(entry.timestamp).format('MMMM D, YYYY h:mm A')}</p>
-                <div className="text-blue-600 text-xl font-semibold mt-2">{entry.emotion}</div>
-                <div className="text-sm text-gray-600">Intensity: {entry.intensity}</div>
-
-                <div className="mt-3 flex flex-wrap gap-4">
-             
-              <Link to={`/emotion/${entry._id}`} className="w-full sm:w-auto">
-                <button className="w-full sm:w-auto px-4 py-2 rounded-md text-white transition shadow-md focus:outline-none focus:ring focus:ring-blue-300 bg-blue-500 hover:bg-blue-600">
-                  Open
-                </button>
-              </Link>
-
-              {/* Delete Button */}
-              <button
-                onClick={() => handleDeleteEmotion(entry._id)}
-                className="w-full sm:w-auto px-4 py-2 rounded-md text-white transition shadow-md focus:outline-none focus:ring focus:ring-red-300 bg-red-500 hover:bg-red-600"
-              >
-                Delete
-              </button>
-
-              {/* Share Button */}
-              <button
-                onClick={() => toggleDropdown(entry._id)}
-                className="w-full sm:w-auto px-4 py-2 rounded-md text-white transition shadow-md focus:outline-none focus:ring focus:ring-green-300 bg-green-500 hover:bg-green-600"
-              >
-                Share 
-              </button>
-            </div>
-
-
-                {dropdownState[entry._id] && (
-                  <div className="absolute left-0 mt-2 bg-white border rounded-md p-3 shadow-lg z-20 w-full max-w-xs">
-                    <ul className="space-y-2">
-                      {sessions.length > 0 ? (
-                        sessions.map((session) => (
-                          <li
-                            key={session._id}
-                            className="cursor-pointer hover:bg-gray-100 py-1 px-2"
-                            onClick={() => handleSessionSelect(entry._id, session._id)}
-                          >
-                            {moment(session.appointmentDate).format('MMMM D, YYYY, h:mm A') || 'Unknown'}
-                          </li>
-                        ))
-                      ) : (
-                        <p className="text-sm text-gray-500">No sessions available</p>
-                      )}
-                    </ul>
-                  </div>
-                )}
-
-                {selectedSession[entry._id] && (
-                  <div className="mt-3">
-                    <p className="text-sm text-gray-600">
-                      Selected Session: {sessions.find((s) => s._id === selectedSession[entry._id])?.appointmentDate}
-                    </p>
-
-                    <button
-                      onClick={() => handleShareEmotion(entry._id, entry)}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-md mt-2"
-                    >
-                      Share Emotion
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-7">
+          {groups.map(([day, entries]) => (
+            <section key={day}>
+              <h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-stone-600">
+                {day} <span className="h-px flex-1 bg-stone-200" aria-hidden="true" />
+              </h3>
+              <ul className="space-y-3">
+                {entries.map((entry) => (
+                  <EntryCard key={entry._id} entry={entry} onShare={openShare} onDelete={handleDelete} />
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
-    </div>
+
+      <Modal
+        open={Boolean(sharing)}
+        onClose={() => setSharing(null)}
+        title="Share with your therapist"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setSharing(null)}>Cancel</button>
+            <button type="button" className="btn-primary" onClick={handleShare} disabled={!sessionId || busy}>
+              {busy && <Spinner className="h-4 w-4" />} Share entry
+            </button>
+          </>
+        }
+      >
+        {sessions.length === 0 ? (
+          <p className="text-sm text-stone-600">
+            You can share entries once you have a session booked.{' '}
+            <Link to="/sessions" className="link">Book a session</Link>
+          </p>
+        ) : (
+          <>
+            <p className="mb-4 text-sm text-stone-600">
+              The therapist for this session will be able to read your <strong>{sharing?.emotion}</strong> entry, including its notes and triggers.
+            </p>
+            <label htmlFor="share-session" className="label">Session</label>
+            <select id="share-session" className="input" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+              <option value="">Choose a session</option>
+              {sessions.map((s) => (
+                <option key={s._id} value={s._id}>
+                  {s.therapistId?.name || 'Therapist'}, {formatDateTime(s.appointmentDate)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </Modal>
+    </>
   );
 };
 

@@ -1,86 +1,99 @@
-import { useState, useEffect } from 'react';
-import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
+import { FiChevronRight, FiInfo, FiMessageCircle } from 'react-icons/fi';
+import { fetchMySessions } from '../features/sessionSlice';
 import axiosInstance from '../utils/axiosInstance';
+import { formatDateTime, isUpcoming } from '../utils/format';
+import { Alert, Avatar, EmptyState, LoadError, LoadingBlock, PageHeader } from '../components/ui';
 
 const MessageCenter = () => {
-  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const sessions = useSelector((state) => state.sessions.sessions);
   const user = useSelector((state) => state.auth.user);
-  const [receiverId, setReceiverId] = useState('');
-  const [connectedUsers, setConnectedUsers] = useState([]); // List of connected clients or therapists
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const isClient = user?.role === 'Client';
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setFailed(false);
+    axiosInstance
+      .get('/api/sessions/chatlist')
+      .then(({ data }) => setContacts(data))
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    if (!user) {
-      navigate('/');
-      return;
-    }
+    load();
+    dispatch(fetchMySessions());
+  }, [load, dispatch]);
 
-    // Fetch list of connected users (clients or therapists) depending on the role
-    const fetchConnectedUsers = async () => {
-      try {
-        const response = await axiosInstance.post(
-          `/api/sessions/chatlist/${user.id}`, 
-          { withCredentials: true }
-        );
-        console.log(response.data);
+  // The soonest upcoming session with this person, if any.
+  const nextWith = (id) =>
+    sessions
+      .filter((s) => isUpcoming(s) && (isClient ? s.therapistId : s.clientId)?._id === id)
+      .sort((a, b) => new Date(a.appointmentDate) - new Date(b.appointmentDate))[0];
 
-        // Remove duplicate users based on their unique IDs (_id)
-        const uniqueUsers = response.data.filter(
-          (user, index, self) => index === self.findIndex((u) => u._id === user._id)
-        );
+  return (
+    <div className="page-narrow">
+      <PageHeader
+        title="Messages"
+        subtitle={isClient ? 'Talk with therapists you have booked.' : 'Talk with clients who have booked you.'}
+      />
 
-        setConnectedUsers(uniqueUsers);
-      } catch (error) {
-        console.error('Error fetching connected users', error);
-      }
-    };
-    fetchConnectedUsers();
-  }, [user, navigate]);
-
-  const startChat = (selectedReceiverId) => {
-    setReceiverId(selectedReceiverId);
-  };
-
-  return user ? (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-5xl mx-auto bg-white p-8 rounded-lg shadow-lg border border-gray-200">
-        <h1 className="text-3xl font-semibold text-center text-blue-600 mb-8">
-          {/* {user.role === 'Client' ? 'Therapist Messages' : 'Client Messages'} */}
-          Chat Sessions
-        </h1>
-
-        {/* Display Connected Users List */}
-        <div className="space-y-6 mb-6">
-          {connectedUsers.map((user) => (
-            <div
-              key={user._id}
-              onClick={() => startChat(user._id)}
-              className={`p-4 flex justify-between items-center rounded-lg border border-gray-300 cursor-pointer transition-all duration-200 ${
-                receiverId === user._id ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700'
-              } hover:bg-blue-100`}
-            >
-              <span className="font-semibold text-black ">
-                   -{'>'}  {user.name} 
-                <p className='text-blue-900  m-1 '>Please note : that chat sessions will only commence at the scheduled appointment date and time.</p>
-              </span>
-              <Link to={`/ChatSessions/${user._id}`}>
-                <button
-                  className="px-6 py-2 ml-4 bg-blue-500 text-white font-semibold rounded-md hover:bg-blue-600 transition-all duration-300"
-                >
-                  Start Chat
-                </button>
-              </Link>
-            </div>
-          ))}
-        </div>
+      <div className="mb-4">
+        <Alert tone="info">
+          <span className="flex items-start gap-2">
+            <FiInfo className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            You can write at any time, but replies may not come until your appointment. Messages aren&apos;t monitored for emergencies.
+          </span>
+        </Alert>
       </div>
-    </div>
-  ) : (
-    <div className="min-h-screen flex items-center justify-center">
-      <h2 className="text-xl text-gray-600">
-        Please <Link to="/" className="text-blue-600 underline">log in</Link> to access your messages.
-      </h2>
+
+      {loading ? (
+        <LoadingBlock label="Loading conversations…" />
+      ) : failed ? (
+        <LoadError onRetry={load}>We couldn&apos;t load your conversations.</LoadError>
+      ) : contacts.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={FiMessageCircle}
+            title="No conversations yet"
+            action={isClient && <Link to="/sessions" className="btn-primary">Book a session</Link>}
+          >
+            {isClient
+              ? 'Once you book a session with a therapist, you can message them here.'
+              : 'Conversations appear once a client books a session with you.'}
+          </EmptyState>
+        </div>
+      ) : (
+        <ul className="card divide-y divide-stone-100 overflow-hidden">
+          {contacts.map((contact) => {
+            const next = nextWith(contact._id);
+            return (
+            <li key={contact._id}>
+              <Link
+                to={`/ChatSessions/${contact._id}`}
+                state={{ name: contact.name }}
+                className="flex items-center gap-4 px-5 py-4 transition hover:bg-stone-50"
+              >
+                <Avatar name={contact.name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-semibold text-stone-900">{contact.name}</span>
+                  <span className="block truncate text-sm text-stone-600">
+                    {next ? `Next session: ${formatDateTime(next.appointmentDate)}` : 'No upcoming session'}
+                  </span>
+                </span>
+                <FiChevronRight className="h-5 w-5 text-stone-400" aria-hidden="true" />
+              </Link>
+            </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 };

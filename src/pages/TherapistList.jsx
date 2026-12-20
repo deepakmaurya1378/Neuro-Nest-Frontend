@@ -1,112 +1,102 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { Link } from 'react-router-dom';
+import { FiCalendar, FiMail, FiSearch } from 'react-icons/fi';
+import { fetchMySessions } from '../features/sessionSlice';
 import { fetchTherapists } from '../features/therapistsSlice';
-import { useNavigate } from 'react-router-dom';
-import { handleStripeCheckout } from '../utils/paymentgateway';
+import { Avatar, EmptyState, LoadError, LoadingBlock, PageHeader } from '../components/ui';
+import { formatDateTime, isUpcoming, plural } from '../utils/format';
+
+// What a client already has booked (or had) with one therapist.
+const historyWith = (sessions, therapistId) => {
+  const mine = sessions.filter((s) => s.therapistId?._id === therapistId);
+  const next = mine.filter(isUpcoming).sort((a, b) => new Date(a.appointmentDate) - new Date(b.appointmentDate))[0];
+  if (next) return `Next session: ${formatDateTime(next.appointmentDate)}`;
+  return mine.length ? `${plural(mine.length, 'past session')} with you` : null;
+};
 
 const TherapistList = () => {
   const dispatch = useDispatch();
   const { therapists, loading, error } = useSelector((state) => state.therapists);
+  const user = useSelector((state) => state.auth.user);
+  const sessions = useSelector((state) => state.sessions.sessions);
+  const isClient = user?.role === 'Client';
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTherapistId, setSelectedTherapistId] = useState('');
-  const [appointmentTime, setAppointmentTime] = useState('');
-  const [isBookingModalOpen, setBookingModalOpen] = useState(false);
-  const user = useSelector((state) => state.auth.user)
-
-  const navigate = useNavigate();
 
   useEffect(() => {
-    if (!user) {
-      navigate('/');
-    }
     dispatch(fetchTherapists());
-  }, [dispatch, navigate, user]);
+    if (isClient) dispatch(fetchMySessions());
+  }, [dispatch, isClient]);
 
-  const filteredTherapists = therapists.filter((therapist) =>
-    therapist.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    therapist.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const handleSearchChange = (e) => {
-    setSearchQuery(e.target.value);
-  };
-
-  const handleSelectTherapist = (therapistId) => {
-    setSelectedTherapistId(therapistId);
-    setBookingModalOpen(true);
-  };
-
-  const handleBooking = () => {
-    const Data = {
-      user: user, 
-      therapistId: selectedTherapistId,
-      appointmentDate: appointmentTime,
-      amount: 499,
-      sharedNotes : ""
-    };
-    handleStripeCheckout(Data);
-  };
-
-  if (loading) return <p className='text-center align-middle h-screen'>Loading therapists...</p>;
-  if (error) return <p className='text-center  align-middle h-screen '>Error loading therapist : session expire! Please login.</p>;
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return therapists;
+    return therapists.filter((t) => t.name?.toLowerCase().includes(q) || t.email?.toLowerCase().includes(q));
+  }, [therapists, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <h1 className="font-bold text-2xl p-4 text-center">Therapists</h1>
-      <input
-        type="text"
-        placeholder="Search therapists..."
-        value={searchQuery}
-        onChange={handleSearchChange}
-        className="px-4 py-2 border rounded-md w-full mb-6"
+    <div className="page">
+      <PageHeader
+        title="Therapists"
+        subtitle={isClient ? 'Find someone you feel comfortable talking to.' : 'Therapists on Neuro Nest.'}
+        actions={
+          <div className="relative w-full sm:w-72">
+            <FiSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
+            <label htmlFor="therapist-search" className="sr-only">Search therapists</label>
+            <input
+              id="therapist-search"
+              type="search"
+              placeholder="Search by name or email"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input pl-10"
+            />
+          </div>
+        }
       />
 
-      <ul>
-        {filteredTherapists.map((therapist) => (
-          <li key={therapist._id} className="bg-white p-4 mb-4 rounded shadow-md">
-            <h2 className="text-xl font-bold">{therapist.name}</h2>
-            <p>{therapist.email}</p>
-            <button
-              className="mt-2 bg-blue-600 text-white py-2 px-4 rounded"
-              onClick={() => handleSelectTherapist(therapist._id)}
-            >
-              Select Therapist
-            </button>
-          </li>
-        ))}
-      </ul>
+      {error && <LoadError onRetry={() => dispatch(fetchTherapists())}>We couldn&apos;t load the therapist list.</LoadError>}
 
-      {/* Modal */}
-      {isBookingModalOpen && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex justify-center items-center">
-          <div className="bg-white p-6 rounded">
-            <h3 className="text-lg">Select Appointment Time</h3>
-            <input
-              type="datetime-local"
-              value={appointmentTime}
-              onChange={(e) => setAppointmentTime(e.target.value)}
-              className="w-full p-2 border mt-2 rounded"
-            />
-            <div className="mt-4 flex justify-end">
-              <button
-                className="bg-blue-600 text-white px-4 py-2 rounded mr-2"
-                onClick={handleBooking}
-              >
-                Confirm
-              </button>
-              <button
-                className="bg-gray-300 px-4 py-2 rounded"
-                onClick={() => setBookingModalOpen(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+      {loading && therapists.length === 0 ? (
+        <LoadingBlock label="Loading therapists…" />
+      ) : error && therapists.length === 0 ? null : filtered.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={FiSearch} title={searchQuery ? 'No matching therapists' : 'No therapists yet'}>
+            {searchQuery ? 'Try a different name or email.' : 'Therapists will appear here once they join.'}
+          </EmptyState>
         </div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((therapist) => {
+            const history = isClient && historyWith(sessions, therapist._id);
+            return (
+              <li key={therapist._id} className="card flex flex-col overflow-hidden transition-shadow hover:shadow-lift">
+                <div className="h-16 bg-gradient-to-r from-brand-200 to-brand-100" aria-hidden="true" />
+                <div className="flex flex-1 flex-col px-5 pb-5">
+                  <span className="-mt-8 self-start rounded-full ring-4 ring-white"><Avatar name={therapist.name} size="lg" /></span>
+                  <h2 className="mt-3 text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{therapist.name}</h2>
+                  <a href={`mailto:${therapist.email}`} className="mt-1 flex items-center gap-2 text-sm text-stone-600 hover:text-brand-700 hover:underline">
+                    <FiMail className="h-4 w-4 shrink-0 text-stone-400" aria-hidden="true" />
+                    <span className="truncate">{therapist.email}</span>
+                  </a>
+                  {history && (
+                    <p className="mt-2 flex items-center gap-2 text-sm font-medium text-brand-700">
+                      <FiCalendar className="h-4 w-4 shrink-0" aria-hidden="true" /> {history}
+                    </p>
+                  )}
+                  {isClient && (
+                    <div className="mt-auto pt-5">
+                      <Link to={`/sessions?therapist=${therapist._id}`} className="btn-primary w-full">Book a session</Link>
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
 };
-
 
 export default TherapistList;

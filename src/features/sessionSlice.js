@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import axiosInstance from "../utils/axiosInstance";
+import axiosInstance, { getErrorMessage } from "../utils/axiosInstance";
+import { logout } from './authSlice';
 
 export const createSession = createAsyncThunk(
   'sessions/create',
@@ -7,15 +8,10 @@ export const createSession = createAsyncThunk(
     try { 
       const response = await axiosInstance.post(
         '/api/sessions/create',
-         appointmentData,
-        {
-          withCredentials: true, // Include credentials in the request
-        }
-      );
-      console.log(response.data);
+         appointmentData);
       return response.data; // Assumes backend returns the created session
     } catch (err) {
-      return rejectWithValue(err.response ? err.response.data : 'Network error');
+      return rejectWithValue(getErrorMessage(err));
     }
   }
 );
@@ -24,12 +20,10 @@ export const fetchClientSessions = createAsyncThunk(
   'sessions/fetchClientSessions',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.get('/api/sessions/clientSession', {
-        withCredentials: true, // Include credentials in the request
-      });
+      const response = await axiosInstance.get('/api/sessions/clientSession');
       return response.data; // Assumes backend returns the sessions for the client
     } catch (err) {
-      return rejectWithValue(err.response ? err.response.data : 'Network error');
+      return rejectWithValue(getErrorMessage(err));
     }
   }
 );
@@ -38,25 +32,32 @@ export const fetchTherapistSessions = createAsyncThunk(
   'sessions/fetchTherapistSessions',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.get('/api/sessions/therapistSession', {
-        withCredentials: true, // Include credentials in the request
-      });
+      const response = await axiosInstance.get('/api/sessions/therapistSession');
       return response.data; // Assumes backend returns the sessions for the therapist
     } catch (err) {
-      return rejectWithValue(err.response ? err.response.data : 'Network error');
+      return rejectWithValue(getErrorMessage(err));
     }
   }
 );
 
+// Fetches the sessions for whoever is logged in, based on their role. Use this instead of
+// dispatching both fetchers, which race each other into the same `sessions` list.
+export const fetchMySessions = () => (dispatch, getState) => {
+  const role = getState().auth.user?.role;
+  if (role === 'Therapist') return dispatch(fetchTherapistSessions());
+  if (role === 'Client') return dispatch(fetchClientSessions());
+  return Promise.resolve();
+};
+
 export const updateSession = createAsyncThunk(
   'sessions/updateSession',
-  async ({ sessionId, updatedData }) => {
-    const response = await axiosInstance.patch(
-      `/api/sessions/${sessionId}`,  // Adjust URL for session update route
-      updatedData,  // The data we send for the update (notes, appointment date, etc.)
-      { withCredentials: true }  // Make sure credentials are sent if required (sessions, authentication)
-    );
-    return response.data;  // Return the updated session data
+  async ({ sessionId, updatedData }, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstance.patch(`/api/sessions/${sessionId}`, updatedData);
+      return response.data;
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err));
+    }
   }
 );
 
@@ -64,10 +65,10 @@ export const deleteSession = createAsyncThunk(
   'sessions/deleteSession',
   async (sessionId, { rejectWithValue }) => {
     try {
-      await axiosInstance.delete(`/api/sessions/${sessionId}`, { withCredentials: true });
+      await axiosInstance.delete(`/api/sessions/${sessionId}`);
       return sessionId;  // Return the deleted session's ID for removal from the state
     } catch (err) {
-      return rejectWithValue(err.response ? err.response.data : 'Network error');
+      return rejectWithValue(getErrorMessage(err));
     }
   }
 );
@@ -78,13 +79,14 @@ const sessionSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      .addCase(logout, () => ({ sessions: [], loading: false, error: null }))
       // Create Session
       .addCase(createSession.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
       .addCase(createSession.fulfilled, (state, action) => {
-        state.sessions.push(action.payload);
+        if (!state.sessions.some((s) => s._id === action.payload._id)) state.sessions.push(action.payload);
         state.loading = false;
       })
       .addCase(createSession.rejected, (state, action) => {
@@ -123,13 +125,12 @@ const sessionSlice = createSlice({
       // Update Session
       .addCase(updateSession.fulfilled, (state, action) => {
         const index = state.sessions.findIndex((session) => session._id === action.payload._id);
-        console.log("index ======= ", index);
-        console.log("action payload ====== ", action.payload);
-        console.log("state.sessions[index]", state.sessions[index])
         if (index !== -1) {
           state.sessions[index] = action.payload;
         }
-        console.log("state.sessions[index]", state.sessions[index])
+      })
+      .addCase(updateSession.rejected, (state, action) => {
+        state.error = action.payload || 'Failed to update session';
       })
 
       .addCase(deleteSession.fulfilled, (state, action) => {

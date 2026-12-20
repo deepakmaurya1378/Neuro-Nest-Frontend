@@ -1,81 +1,98 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
+import { FiAlertTriangle, FiCalendar, FiCheck, FiUser } from 'react-icons/fi';
 import { createSession } from '../features/sessionSlice';
+import { fetchTherapists } from '../features/therapistsSlice';
+import { Alert, Spinner } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 const SuccessPage = () => {
   const dispatch = useDispatch();
-  const user = useSelector((state) => state.auth.user);  // Assuming user is in Redux state
-  const location = useLocation();  // To access query params
-  const [flag, setFlag] = useState(false);
-  console.log(user.id)
-  const [appointmentData, setAppointmentData] = useState({
-    appointmentDate: '',
-    therapistId: '',
-    sharedNotes: '',
-    clientId:'',
-  });
-  
-  useEffect(() => {
-  const queryParams = new URLSearchParams(location.search);
-  const appointmentDate = queryParams.get('appointmentData');
-  const therapistId = queryParams.get('therapistId');
-    const sharedNotes = queryParams.get('sharedNotes');
-    
-    console.log(appointmentDate);
-    (sharedNotes)
-  if (appointmentDate && therapistId) {
-    setAppointmentData({
-      appointmentDate: decodeURIComponent(appointmentDate),
-      therapistId: decodeURIComponent(therapistId),
-      sharedNotes: decodeURIComponent(sharedNotes),
-      clientId: user?.id || '',
-    });
-    }
-  }, [location.search, dispatch, user.id]);
-  console.log(appointmentData.appointmentDate)
+  const location = useLocation();
+  const therapists = useSelector((state) => state.therapists.therapists);
+  const [status, setStatus] = useState('idle'); // idle | saving | done | error
+  const [error, setError] = useState('');
 
-  // Handler for the "Schedule Confirm" button
-  const createSessionHandler = () => {
+  // URLSearchParams already decodes values, so no extra decodeURIComponent is needed.
+  const appointmentData = useMemo(() => {
+    const q = new URLSearchParams(location.search);
+    return {
+      appointmentDate: q.get('appointmentData') || '',
+      therapistId: q.get('therapistId') || '',
+      sharedNotes: q.get('sharedNotes') || '',
+      stripeSessionId: q.get('session_id') || '',
+    };
+  }, [location.search]);
+
+  useEffect(() => {
+    if (therapists.length === 0) dispatch(fetchTherapists());
+  }, [dispatch, therapists.length]);
+
+  const isValid = appointmentData.appointmentDate && appointmentData.therapistId;
+  const therapistName = therapists.find((t) => t._id === appointmentData.therapistId)?.name;
+
+  const createSessionHandler = async () => {
+    setStatus('saving');
+    setError('');
     try {
-      dispatch(createSession(appointmentData)).unwrap();
-      setFlag(true);
+      await dispatch(createSession(appointmentData)).unwrap();
+      setStatus('done');
+    } catch (message) {
+      setError(typeof message === 'string' ? message : "We couldn't confirm your session. Please try again.");
+      setStatus('error');
     }
-    catch(error) {
-      console.log("Error" ,error)
-    } // Set flag to show the confirmation message
   };
 
+  const done = status === 'done';
+
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <div className="bg-white p-8 rounded-lg shadow-lg text-center">
-        <h1 className="text-2xl font-semibold text-green-600">Payment Successful!</h1>
-        
-        {flag === false ? (
-          <div>
-            
-            <p className="mt-4 text-lg mb-4">Client: {user ? user.name : 'Guest'}</p>
-            <p className="mt-4 text-lg mb-4">Appointment Date: {appointmentData.appointmentDate}</p>
-            <p className="mt-4 text-lg mb-4">Your session almost have been completed please Confirm.</p>
-            <button
-              type="button"
-              onClick={createSessionHandler} // Corrected event handler
-              className="mt-6 py-2 px-4 bg-blue-600 text-white rounded-md"
-            >
-              Schedule Confirm
-            </button>
-          </div>
-        ) : (
-          <div>
-            <p className="mt-4 text-lg mb-4">Your session has been scheduled successfully.</p>
-            <Link
-              className="mt-6 py-2 px-4 bg-blue-600 text-white rounded-md"
-              to="/sessions"
-            >
-              Go back
-            </Link>
-          </div>
-        )}
+    <div className="page-narrow flex justify-center pt-6">
+      <div className="card w-full max-w-md overflow-hidden text-center">
+        <div className="panel rounded-none px-6 py-9 shadow-none">
+          <span className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${isValid ? 'bg-white text-brand-700' : 'bg-amber-300 text-amber-900'}`}>
+            {isValid ? <FiCheck className="h-7 w-7" /> : <FiAlertTriangle className="h-7 w-7" />}
+          </span>
+          <h1 className="mt-4 font-display text-3xl font-normal tracking-normal text-white">
+            {!isValid ? 'Booking details missing' : done ? 'Session booked' : 'Confirm your booking'}</h1>
+          <p className="mt-2 text-brand-100">
+            {!isValid
+              ? "We can't tell which session this was for."
+              : done
+                ? 'You can message your therapist from now on.'
+                : "Payment received. Your session isn't booked until you confirm it here."}
+          </p>
+        </div>
+
+        <div className="space-y-4 p-6">
+          {!isValid ? (
+            <Alert tone="warning">If you were charged, please <Link to="/UserManual#contact" className="link">contact us</Link> and we&apos;ll look into it.</Alert>
+          ) : (
+            <>
+              <dl className="space-y-3 well p-4 text-left">
+                <div className="flex items-center gap-3">
+                  <FiUser className="h-4 w-4 text-stone-400" aria-hidden="true" />
+                  <dt className="sr-only">Therapist</dt>
+                  <dd className="font-medium">{therapistName || 'Your therapist'}</dd>
+                </div>
+                <div className="flex items-center gap-3">
+                  <FiCalendar className="h-4 w-4 text-stone-400" aria-hidden="true" />
+                  <dt className="sr-only">Appointment</dt>
+                  <dd className="font-medium">{formatDateTime(appointmentData.appointmentDate)}</dd>
+                </div>
+              </dl>
+              {error && <Alert>{error}</Alert>}
+              {done ? (
+                <Link className="btn-primary btn-lg w-full" to="/sessions">Go to my sessions</Link>
+              ) : (
+                <button type="button" onClick={createSessionHandler} disabled={status === 'saving'} className="btn-primary btn-lg w-full">
+                  {status === 'saving' && <Spinner className="h-4 w-4" />}
+                  {status === 'saving' ? 'Confirming…' : 'Confirm booking'}
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

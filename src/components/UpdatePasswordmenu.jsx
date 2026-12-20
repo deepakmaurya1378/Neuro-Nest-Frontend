@@ -1,123 +1,78 @@
-// Import necessary modules
+/* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { Menu, MenuItem, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material';
-import SettingsIcon from '@mui/icons-material/Settings';
-import { useDispatch, useSelector } from 'react-redux';
-import { updatePassword } from '../features/authSlice'; // Ensure correct path for your updatePassword action
+import { useDispatch } from 'react-redux';
+import { toast } from 'react-toastify';
+import { updatePassword } from '../features/authSlice';
+import { Alert, Modal, Spinner } from './ui';
 
-const UpdatePasswordMenu = () => {
-    const [anchorEl, setAnchorEl] = useState(null); // For menu handling
-    const [openDialog, setOpenDialog] = useState(false); // For dialog handling
-    const [oldPassword, setOldPassword] = useState("");
-    const [newPassword, setNewPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState("");
+// "Change password" dialog, opened from the navbar's account menu.
+const ChangePasswordDialog = ({ open, onClose }) => {
+  const dispatch = useDispatch();
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-    const user = useSelector((state) => state.auth.user); // Ensure user is in auth state
-    const dispatch = useDispatch();
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-    const handleMenuOpen = (event) => {
-        setAnchorEl(event.currentTarget);
-    };
+  const handleClose = () => {
+    setForm({ current: '', next: '', confirm: '' });
+    setError('');
+    onClose();
+  };
 
-    const handleMenuClose = () => {
-        setAnchorEl(null);
-    };
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (form.next.length < 8) return setError('Your new password needs at least 8 characters.');
+    if (form.next !== form.confirm) return setError("The new passwords don't match.");
 
-    const handleDialogOpen = () => {
-        setOpenDialog(true);
-        handleMenuClose();
-    };
+    setSaving(true);
+    try {
+      await dispatch(updatePassword({ password: form.current, newPassword: form.next })).unwrap();
+      toast.success('Password updated');
+      handleClose();
+    } catch (message) {
+      setError(typeof message === 'string' ? message : "We couldn't update your password. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    const handleDialogClose = () => {
-        setOpenDialog(false);
-        setOldPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-    };
-
-    const handlePasswordUpdate = () => {
-        if (!oldPassword || !newPassword || !confirmPassword) {
-            alert("Please fill out all fields.");
-            return;
-        }
-
-        if (newPassword !== confirmPassword) {
-            alert("New Password and Confirm Password do not match.");
-            return;
-        }
-
-        const userId = user.id; // Assuming the user object has an `id` field
-        const  password = oldPassword; // Old password for validation
-        console.log(userId,  password, newPassword);
-        
-        // Dispatch the updatePassword action with the user id, old password, and new password
-        dispatch(updatePassword({ userId,  password, newPassword }));
-
-        // Close dialog after updating
-        handleDialogClose();
-    };
-
-    return (
+  return (
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title="Change password"
+      footer={
         <>
-            {/* Button to open menu */}
-            <Button
-                color="inherit"
-                onClick={handleMenuOpen}
-                startIcon={<SettingsIcon style={{ color: 'white' }} />}
-                style={{ color: 'white' }}
-                className="flex items-center text-white font-semibold  rounded-md shadow-md transition-transform duration-300 ease-in-out transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400"
-            > Settings
-            </Button>
-
-            {/* Menu */}
-            <Menu
-                anchorEl={anchorEl}
-                open={Boolean(anchorEl)}
-                onClose={handleMenuClose}
-            >
-                <MenuItem onClick={handleDialogOpen}>Update Password</MenuItem>
-            </Menu>
-
-            {/* Dialog for updating password */}
-            <Dialog open={openDialog} onClose={handleDialogClose}>
-                <DialogTitle>Update Password</DialogTitle>
-                <DialogContent>
-                    <TextField
-                        label="Old Password"
-                        type="password"
-                        fullWidth
-                        margin="normal"
-                        value={oldPassword}
-                        onChange={(e) => setOldPassword(e.target.value)}
-                    />
-                    <TextField
-                        label="New Password"
-                        type="password"
-                        fullWidth
-                        margin="normal"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                    <TextField
-                        label="Confirm New Password"
-                        type="password"
-                        fullWidth
-                        margin="normal"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={handleDialogClose} color="secondary">
-                        Cancel
-                    </Button>
-                    <Button onClick={handlePasswordUpdate} color="primary">
-                        Update
-                    </Button>
-                </DialogActions>
-            </Dialog>
+          <button type="button" className="btn-secondary" onClick={handleClose}>
+            Cancel
+          </button>
+          <button type="submit" form="change-password-form" className="btn-primary" disabled={saving}>
+            {saving && <Spinner className="h-4 w-4" />}
+            Update password
+          </button>
         </>
-    );
+      }
+    >
+      <form id="change-password-form" onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="pw-current" className="label">Current password</label>
+          <input id="pw-current" type="password" autoComplete="current-password" className="input" value={form.current} onChange={set('current')} required />
+        </div>
+        <div>
+          <label htmlFor="pw-new" className="label">New password</label>
+          <input id="pw-new" type="password" autoComplete="new-password" minLength={8} className="input" value={form.next} onChange={set('next')} required />
+          <p className="hint">At least 8 characters.</p>
+        </div>
+        <div>
+          <label htmlFor="pw-confirm" className="label">Confirm new password</label>
+          <input id="pw-confirm" type="password" autoComplete="new-password" className="input" value={form.confirm} onChange={set('confirm')} required />
+        </div>
+        {error && <Alert>{error}</Alert>}
+      </form>
+    </Modal>
+  );
 };
 
-export default UpdatePasswordMenu;
+export default ChangePasswordDialog;

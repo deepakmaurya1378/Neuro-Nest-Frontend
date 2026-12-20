@@ -1,136 +1,132 @@
+/* eslint-disable react/prop-types */
+import { PageHeader } from '../components/ui';
+
+const SECTIONS = [
+  { id: 'getting-started', title: 'Getting started' },
+  { id: 'client-guide', title: 'For clients' },
+  { id: 'therapist-guide', title: 'For therapists' },
+  { id: 'privacy', title: 'Privacy' },
+  { id: 'faq', title: 'Common questions' },
+  { id: 'contact', title: 'Contact' },
+];
+
+function Section({ id, title, children }) {
+  return (
+    <section id={id} className="card card-pad scroll-mt-20 lg:scroll-mt-8">
+      <h2 className="mb-4 font-display text-2xl font-normal tracking-normal">{title}</h2>
+      <div className="space-y-4 max-w-prose text-[15px] leading-relaxed text-stone-700 [&_h3]:mb-1 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-stone-900 [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:text-stone-800 [&_ul]:list-disc [&_ul]:pl-5">
+        {children}
+      </div>
+    </section>
+  );
+}
 
 const UserManual = () => {
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-      <div className="bg-white shadow-lg rounded-lg w-full max-w-6xl">
-        <div className="p-6">
-    
-          <h1 className="text-4xl font-bold text-center mb-6">User Manual for Therapy App</h1>
-          <p className="text-lg text-center mb-12">
-            Welcome to the Our Therapy Application! This manual will guide you through all the features and how to use the app effectively.
-          </p>
+    <div className="page">
+      <PageHeader title="Help" subtitle="How to use your journal, sessions and messages." />
 
-          <div className="space-y-6">
-            <h2 className="text-2xl font-semibold">Table of Contents</h2>
-            <ul className="list-decimal pl-6 space-y-2">
-              <li><a href="#getting-started" className="text-blue-600 hover:underline">Getting Started</a></li>
-              <li><a href="#client-dashboard" className="text-blue-600 hover:underline">Client Dashboard Overview</a></li>
-              <li><a href="#therapist-dashboard" className="text-blue-600 hover:underline">Therapist Dashboard Overview</a></li>
-              <li><a href="#general-features" className="text-blue-600 hover:underline">General Features</a></li>
-              <li><a href="#faq" className="text-blue-600 hover:underline">FAQs</a></li>
-              <li><a href="#contact" className="text-blue-600 hover:underline">Support & Contact</a></li>
+      <div className="grid gap-6 lg:grid-cols-4">
+        <nav className="min-w-0 self-start lg:sticky lg:top-8" aria-label="Help topics">
+          <ul className="card flex gap-1 overflow-x-auto p-2 lg:flex-col">
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`} className="block whitespace-nowrap rounded-lg px-3 py-2 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900">
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="min-w-0 space-y-6 lg:col-span-3">
+          <Section id="getting-started" title="Getting started">
+            <div>
+              <h3>Creating an account</h3>
+              <ol>
+                <li>On the login page, choose <strong>Create an account</strong>.</li>
+                <li>Choose <strong>I want support</strong> (client) or <strong>I&apos;m a therapist</strong>.</li>
+                <li>Enter your name, email and a password of at least 8 characters.</li>
+                <li>Therapists also provide professional details and a license document for verification.</li>
+              </ol>
+            </div>
+            <div>
+              <h3>Staying logged in</h3>
+              <p>For your security you&apos;re logged out after an hour, so you may need to log in again.</p>
+            </div>
+          </Section>
+
+          <Section id="client-guide" title="For clients">
+            <div>
+              <h3>Emotion journal</h3>
+              <ul>
+                <li>Go to <strong>Journal</strong>, choose a feeling (or type your own) and set how strong it is, from 1 to 10.</li>
+                <li>Add notes and what set it off, if you like. Separate triggers with commas.</li>
+                <li>Entries are grouped by day. Search them, or open one to read it in full.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Booking a session</h3>
+              <ol>
+                <li>Go to <strong>Sessions</strong>, or pick someone from <strong>Therapists</strong> and choose <strong>Book a session</strong>.</li>
+                <li>Choose a date and time, and optionally add notes for your therapist.</li>
+                <li>Pay securely through Stripe, then choose <strong>Confirm booking</strong>. Your session isn&apos;t booked until you do.</li>
+              </ol>
+            </div>
+            <div>
+              <h3>Managing sessions</h3>
+              <p>Under <strong>Sessions</strong> you can switch between upcoming and past sessions, reschedule, edit shared notes or delete a session.</p>
+            </div>
+          </Section>
+
+          <Section id="therapist-guide" title="For therapists">
+            <div>
+              <h3>Sessions</h3>
+              <p>All sessions booked with you appear under <strong>Sessions</strong>. You can reschedule them and edit the notes shared with your client.</p>
+            </div>
+            <div>
+              <h3>Client journals</h3>
+              <p><strong>Client journals</strong> lists sessions where a client has shared journal entries with you. You only ever see entries a client chose to share.</p>
+            </div>
+            <div>
+              <h3>Messages</h3>
+              <p>Open <strong>Messages</strong> to write to any client who has booked a session with you.</p>
+            </div>
+          </Section>
+
+          <Section id="privacy" title="Privacy">
+            <ul>
+              <li>Your journal is private. Therapists can&apos;t see it unless you share a specific entry with one of their sessions.</li>
+              <li>Messages can only be exchanged between a client and a therapist who share a session.</li>
             </ul>
-          </div>
+          </Section>
 
-          <section id="getting-started">
-            <h2 className="text-2xl font-semibold mt-12">1. Getting Started</h2>
-            <p className="text-lg mt-4">
-              To get started with the Therapy App, you first need to create an account and log in.
-            </p>
-            <h3 className="text-xl font-semibold mt-4">Creating an Account</h3>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Visit the <strong>Sign Up</strong> page.</li>
-              <li>Choose your role: <strong>Client</strong> or <strong>Therapist</strong>.</li>
-              <li>Fill in your details (Name, Email, Password, Role).</li>
-              <li>Click <strong>Register</strong> to create your account.</li>
-            </ul>
+          <Section id="faq" title="Common questions">
+            <div>
+              <h3>How do I change my password?</h3>
+              <p>Open your account menu (your name at the bottom of the sidebar, or your initials at the top on a phone) and choose <strong>Change password</strong>.</p>
+            </div>
+            <div>
+              <h3>How do I share a journal entry with my therapist?</h3>
+              <p>In your journal, choose <strong>Share</strong> on an entry, then the session it relates to.</p>
+            </div>
+            <div>
+              <h3>When can I message my therapist?</h3>
+              <p>As soon as a session is booked. Replies may not come until your appointment.</p>
+            </div>
+            <div>
+              <h3>What if I&apos;m in crisis?</h3>
+              <p>Neuro Nest isn&apos;t an emergency service. Call <a href="tel:14416" className="link">Tele-MANAS 14416</a> or your local emergency number.</p>
+            </div>
+          </Section>
 
-            <h3 className="text-xl font-semibold mt-4">Logging In</h3>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Go to the <strong>Login</strong> page.</li>
-              <li>Enter your <strong>Email</strong> and <strong>Password</strong>.</li>
-              <li>Click <strong>Submit</strong> to log in.</li>
-              <li>If you forgot your password, click on the <strong>Forgot Password</strong> link to reset it.</li>
-            </ul>
-          </section>
-
-          <section id="client-dashboard">
-            <h2 className="text-2xl font-semibold mt-12">2. Client Dashboard Overview</h2>
-            <h3 className="text-xl font-semibold mt-4">Emotion Journal</h3>
-            <p className="text-lg mt-2">
-              The Emotion Journal helps you track your feelings. To use it:
-            </p>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Go to the <strong>Emotion Journal</strong> section.</li>
-              <li>Click on <strong>Add New Entry</strong> to record your emotions for the day.</li>
-              <li>Select relevant emotion tags and rate your mood.</li>
-              <li>Save your entry and view past journal entries in the <strong>History</strong> section.</li>
-            </ul>
-
-            <h3 className="text-xl font-semibold mt-4">Booking Sessions</h3>
-            <p className="text-lg mt-2">
-              To book a session with a therapist:
-            </p>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Go to the <strong>Sessions</strong> section.</li>
-              <li>Click <strong>Book a New Session</strong>.</li>
-              <li>Select a therapist and a time slot.</li>
-              <li>Confirm your session booking.</li>
-            </ul>
-          </section>
-
-          <section id="therapist-dashboard">
-            <h2 className="text-2xl font-semibold mt-12">3. Therapist Dashboard Overview</h2>
-            <h3 className="text-xl font-semibold mt-4">Managing Sessions</h3>
-            <p className="text-lg mt-2">
-              Therapists can manage client sessions from the dashboard.
-            </p>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Go to the <strong>Sessions</strong> section.</li>
-              <li>View your upcoming and past sessions.</li>
-              <li>Click on a session to make updates or mark it as completed.</li>
-            </ul>
-
-            <h3 className="text-xl font-semibold mt-4">Chat with Clients</h3>
-            <p className="text-lg mt-2">
-              You can communicate with your clients directly through the <strong>Chat</strong> section.
-            </p>
-            <ul className="list-disc pl-6 mt-2">
-              <li>Go to the <strong>Messages</strong> section.</li>
-              <li>Click on a client to start or continue a conversation.</li>
-              <li>Send messages, reminders, or share session notes with clients.</li>
-            </ul>
-          </section>
-
-          <section id="general-features">
-            <h2 className="text-2xl font-semibold mt-12">4. General Features</h2>
-            <h3 className="text-xl font-semibold mt-4">Notifications</h3>
-            <p className="text-lg mt-2">
-              You will receive notifications for upcoming sessions, journal updates, and messages on your email.
-            </p>
-
-            <h3 className="text-xl font-semibold mt-4">Profile Settings</h3>
-            <p className="text-lg mt-2">
-              You can update your personal details or therapist through the Profile Settings.
-            </p>
-          </section>
-
-          <section id="faq">
-            <h2 className="text-2xl font-semibold mt-12">5. FAQs</h2>
-            <h3 className="text-xl font-semibold mt-4">How do I change my password?</h3>
-            <p className="text-lg mt-2">
-              Go to <strong>Settings</strong> <strong>Change Password</strong>. Enter your old and new password.
-            </p>
-
-            <h3 className="text-xl font-semibold mt-4">What if I can’t find a therapist?</h3>
-            <p className="text-lg mt-2">
-              You can search using filters or contact support for assistance.
-            </p>
-          </section>
-
-          <section id="contact">
-            <h2 className="text-2xl font-semibold mt-12">6. Support & Contact</h2>
-            <p className="text-lg mt-2">
-              If you have any questions, feel free to reach out to us:
-            </p>
-            <ul className="list-disc pl-6 mt-2">
+          <Section id="contact" title="Contact">
+            <p>Questions about Neuro Nest? Get in touch:</p>
+            <ul>
               <li>Email: <strong>support@therapyapp.com</strong></li>
               <li>Phone: <strong>+1 234 567 890</strong></li>
             </ul>
-            <p className="mt-4">
-              Visit our <strong>Help Center</strong> for more resources and live chat support.
-            </p>
-          </section>
+          </Section>
         </div>
       </div>
     </div>
